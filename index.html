@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Game Kẹo-Khánh Duy</title>
+    <style>
+        :root { 
+            --cell-size: 11vw;
+            --gold: #f1c40f; 
+        }
+        
+        body { 
+            background: radial-gradient(circle at bottom, #1b2735 0%, #090a0f 100%);
+            color: white; 
+            font-family: 'Segoe UI', sans-serif; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            margin: 0; 
+            min-height: 100vh; 
+            overflow: hidden; 
+            /* Ngăn cuộn trang để vuốt game mượt hơn */
+            touch-action: none; 
+        }
+
+        /* Dashboard */
+        .header { 
+            display: grid; 
+            grid-template-columns: repeat(4, 1fr); 
+            gap: 5px; 
+            width: 95%; 
+            margin: 10px 0; 
+            background: rgba(255,255,255,0.1);
+            padding: 5px;
+            border-radius: 12px;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .info-full { grid-column: span 4; display: flex; justify-content: space-between; padding: 0 5px; font-size: 13px; margin-bottom: 5px; color: #a29bfe; font-weight: bold; }
+        
+        .timer-row { grid-column: span 4; display: flex; gap: 5px; margin-bottom: 5px; }
+        .timer-box { flex-grow: 1; text-align: center; background: rgba(0,0,0,0.6); padding: 8px; border-radius: 8px; font-weight: bold; color: #ffeb3b; border: 1px solid #ffeb3b; font-size: 16px; }
+        .btn-pause-mini { width: 40px; background: #e67e22; border: none; border-radius: 8px; color: white; font-size: 18px; cursor: pointer; }
+        
+        .card { background: rgba(0,0,0,0.3); padding: 5px 0; border-radius: 8px; text-align: center; font-size: 10px; border: 1px solid rgba(255,255,255,0.05); }
+        .val { display: block; font-size: 14px; font-weight: bold; color: #00d2ff; margin-top: 2px; }
+
+        /* Progress Bar */
+        .progress-container { width: 95%; height: 8px; background: #2d3436; border-radius: 5px; margin-bottom: 5px; overflow: hidden; position: relative; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #fd79a8, #e84393); width: 0%; transition: width 0.4s; }
+
+        /* Grid */
+        .grid-container { 
+            position: relative; 
+            padding: 5px; 
+            background: rgba(255, 255, 255, 0.05); 
+            border-radius: 15px; 
+            border: 2px solid rgba(255,255,255,0.1); 
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        .grid { 
+            display: grid; 
+            grid-template-columns: repeat(8, var(--cell-size)); 
+            grid-template-rows: repeat(8, var(--cell-size)); 
+            gap: 2px; 
+        }
+        .cell { 
+            width: var(--cell-size); 
+            height: var(--cell-size); 
+            border-radius: 8px; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            font-size: 28px; 
+            background: rgba(0,0,0,0.2); 
+            cursor: pointer;
+            user-select: none;
+            transition: transform 0.2s, background 0.2s;
+            position: relative;
+        }
+        
+        /* Khi được chọn (Click mode) */
+        .cell.selected {
+            background: rgba(255, 255, 255, 0.3);
+            border: 2px solid #00d2ff;
+            transform: scale(0.95);
+        }
+
+        /* Hiệu ứng */
+        .shake { animation: shake 0.3s; border: 2px solid #ff7675 !important; }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+        .pop-anim { animation: popOut 0.3s forwards; }
+        @keyframes popOut { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(0); opacity: 0; } }
+
+        .drop-anim { animation: dropDown 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes dropDown { from { transform: translateY(-50px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        /* Overlays */
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 100; border-radius: 12px; }
+        .overlay h2 { color: var(--gold); font-size: 24px; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 2px; }
+        .overlay p { color: #ccc; margin-bottom: 20px; text-align: center; padding: 0 20px; font-size: 13px; line-height: 1.5; }
+        
+        button { padding: 12px 30px; border: none; border-radius: 30px; font-weight: bold; font-size: 14px; color: white; cursor: pointer; margin-top: 5px; text-transform: uppercase; box-shadow: 0 5px 15px rgba(0,0,0,0.3); }
+        button:active { transform: scale(0.95); }
+        .btn-play { background: linear-gradient(45deg, #00b894, #00cec9); }
+        .btn-retry { background: linear-gradient(45deg, #d63031, #ff7675); }
+        .btn-resume { background: linear-gradient(45deg, #0984e3, #74b9ff); }
+
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; width: 95%; }
+        .btn-ctrl { padding: 12px; font-size: 11px; border-radius: 10px; }
+        .btn-hammer { background: #e17055; grid-column: span 1; }
+        .btn-hammer.active { background: #f1c40f; color: black; box-shadow: 0 0 15px #f1c40f; }
+        .btn-shop { background: #6c5ce7; }
+        .btn-music { grid-column: span 2; background: #e84393; }
+
+        .floater { position: absolute; font-weight: bold; font-size: 24px; color: #fff; text-shadow: 2px 2px 0 #000; animation: floatUp 0.8s forwards; pointer-events: none; z-index: 50; }
+        @keyframes floatUp { 100% { transform: translateY(-60px); opacity: 0; } }
+        
+        .confetti { position: absolute; width: 8px; height: 8px; animation: fall linear forwards; z-index: 999; }
+        @keyframes fall { to { transform: translateY(100vh) rotate(720deg); } }
+    </style>
+</head>
+<body>
+
+    <audio id="sfx-pop" src="https://assets.mixkit.co/active_storage/sfx/2000/2000-preview.mp3"></audio> 
+    <audio id="bg-music"></audio>
+
+    <div class="header">
+        <div class="info-full">
+            <span>LEVEL <b id="lvl-txt" style="color:#f1c40f">1</b></span>
+            <span>TARGET: <b id="target-txt">1000</b></span>
+        </div>
+        
+        <div class="timer-row">
+            <div class="timer-box" id="timer">02:00</div>
+            <button class="btn-pause-mini" onclick="togglePause()">||</button>
+        </div>
+
+        <div class="card">ĐIỂM<br><span id="score" class="val">0</span></div>
+        <div class="card">LƯỢT<br><span id="moves" class="val">20</span></div>
+        <div class="card">XU<br><span id="coins" class="val">0</span></div>
+        <div class="card">BÚA<br><span id="hammers" class="val">3</span></div>
+    </div>
+
+    <div class="progress-container">
+        <div id="progress" class="progress-fill"></div>
+    </div>
+
+    <div class="grid-container">
+        <div id="start-screen" class="overlay" style="display: flex;">
+            <h2>CANDY PRO</h2>
+            <p>Cách chơi (2 cách):<br>1. Vuốt nhẹ icon để đổi.<br>2. Hoặc Bấm icon này rồi Bấm icon cạnh nó.</p>
+            <button class="btn-play" onclick="startGame()">BẮT ĐẦU ▶️</button>
+        </div>
+        
+        <div id="pause-screen" class="overlay">
+            <h2>TẠM DỪNG</h2>
+            <button class="btn-resume" onclick="togglePause()">TIẾP TỤC</button>
+            <button class="btn-retry" onclick="location.reload()" style="margin-top:10px; font-size:10px;">Thoát</button>
+        </div>
+
+        <div id="win-screen" class="overlay">
+            <h2>CHIẾN THẮNG!</h2>
+            <p>+50 Xu</p>
+            <button class="btn-play" onclick="nextLevel()">TIẾP TỤC ⏩</button>
+        </div>
+        <div id="lose-screen" class="overlay">
+            <h2 style="color:#ff7675">THUA CUỘC</h2>
+            <p id="fail-msg">Hết giờ!</p>
+            <button class="btn-retry" onclick="restartLevel()">CHƠI LẠI 🔄</button>
+        </div>
+        <div class="grid" id="grid"></div>
+    </div>
+
+    <div class="controls">
+        <button id="btn-hammer" class="btn-ctrl btn-hammer" onclick="toggleHammer()">🔨 Búa (1)</button>
+        <button class="btn-ctrl btn-shop" onclick="buyHammer()">🛒 Mua (100 Xu)</button>
+        <!-- <button class="btn-ctrl btn-music" onclick="skipMusic()">🎵 Đổi Nhạc</button> -->
+    </div>
+
+    <script>
+        // --- CẤU HÌNH ---
+        const musicPlaylist = [
+            "https://upload.wikimedia.org/wikipedia/commons/5/58/The_Entertainer_-_Scott_Joplin.ogg",
+        ];
+        const fruits = ['🍭', '🍬', '🍩', '🍪', '🍫', '🧁', '🍰', '🍡'];
+        
+        const grid = document.getElementById('grid');
+        const bgAudio = document.getElementById('bg-music');
+        const sfxPop = document.getElementById('sfx-pop');
+        const width = 8;
+        let squares = [];
+        let currentLevelFruits = [];
+        let timerInterval;
+        let timeLeft = 120;
+        let isProcessing = false;
+        let isPaused = false;
+        let hammerMode = false;
+        
+        // INPUT VARIABLES
+        let selectedSquareId = null; // Dùng cho Click-Click
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let touchStartId = null;
+
+        let player = JSON.parse(localStorage.getItem('candyUser')) || { coins: 0, hammers: 3 };
+        let session = { level: 1, score: 0, moves: 20, target: 1000 };
+
+        // --- AUDIO ---
+        bgAudio.addEventListener('ended', playRandomMusic);
+        function playRandomMusic() {
+            let src = musicPlaylist[Math.floor(Math.random() * musicPlaylist.length)];
+            if(bgAudio.src === src) src = musicPlaylist[(musicPlaylist.indexOf(src)+1)%musicPlaylist.length];
+            bgAudio.src = src;
+            bgAudio.volume = 0.3;
+            if(!isPaused) bgAudio.play().catch(()=>{});
+        }
+        function skipMusic() { bgAudio.pause(); bgAudio.src=""; playRandomMusic(); }
+        function playSound() { sfxPop.currentTime=0; sfxPop.play().catch(()=>{}); }
+
+        // --- GAME CONTROL ---
+        function togglePause() {
+            if(document.getElementById('start-screen').style.display === 'flex') return;
+            isPaused = !isPaused;
+            if(isPaused) {
+                document.getElementById('pause-screen').style.display = 'flex';
+                bgAudio.pause();
+            } else {
+                document.getElementById('pause-screen').style.display = 'none';
+                if(bgAudio.src) bgAudio.play();
+            }
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').style.display = 'none';
+            playRandomMusic();
+            initLevel();
+        }
+
+        function initLevel() {
+            let saved = localStorage.getItem('candyCurrentLevel');
+            if(saved) session.level = parseInt(saved);
+            
+            session.score = 0;
+            session.target = 800 + (session.level * 600);
+            session.moves = Math.max(15, 25 - Math.floor(session.level/2));
+            
+            let count = 4;
+            if(session.level >= 3) count = 5;
+            if(session.level >= 6) count = 6;
+            currentLevelFruits = fruits.slice(0, count);
+
+            updateGUI();
+            createBoard();
+            
+            isProcessing = false;
+            hammerMode = false;
+            isPaused = false;
+            selectedSquareId = null;
+            document.querySelectorAll('.overlay').forEach(el => {
+                if(el.id !== 'start-screen') el.style.display='none';
+            });
+            
+            clearInterval(timerInterval);
+            timeLeft = 120;
+            timerInterval = setInterval(() => {
+                if(!isPaused) {
+                    timeLeft--;
+                    let m = Math.floor(timeLeft/60);
+                    let s = timeLeft%60;
+                    document.getElementById('timer').innerText = `${m}:${s<10?'0'+s:s}`;
+                    if(timeLeft<=0) gameOver("Hết giờ!");
+                }
+            }, 1000);
+        }
+
+        function createBoard() {
+            grid.innerHTML = '';
+            squares = [];
+            for(let i=0; i<width*width; i++) {
+                const sq = document.createElement('div');
+                sq.className = 'cell';
+                sq.id = i;
+                
+                // No match init
+                let rand;
+                do {
+                    rand = currentLevelFruits[Math.floor(Math.random()*currentLevelFruits.length)];
+                } while (checkInitialMatch(i, rand, squares));
+                
+                sq.innerText = rand;
+                
+                // --- EVENTS: HYBRID (Touch + Click) ---
+                sq.addEventListener('click', () => handleClick(i));
+                sq.addEventListener('touchstart', handleTouchStart, {passive: false});
+                sq.addEventListener('touchend', handleTouchEnd);
+
+                grid.appendChild(sq);
+                squares.push(sq);
+            }
+        }
+
+        // --- NEW INPUT HANDLING SYSTEM ---
+
+        // 1. CLICK LOGIC (Chọn rồi chọn tiếp)
+        function handleClick(i) {
+            if(isProcessing || isPaused || timeLeft<=0 || session.moves<=0) return;
+
+            // Búa
+            if (hammerMode) {
+                useHammer(i);
+                return;
+            }
+
+            // Chọn
+            if (selectedSquareId === null) {
+                // Chưa chọn gì -> Chọn cái này
+                selectedSquareId = i;
+                squares[i].classList.add('selected');
+            } else {
+                // Đã chọn 1 cái rồi
+                let prev = selectedSquareId;
+                squares[prev].classList.remove('selected');
+                selectedSquareId = null; // Reset chọn
+
+                if (prev === i) return; // Bấm lại chính nó -> bỏ chọn
+
+                // Kiểm tra có phải hàng xóm không
+                const validMoves = [prev - 1, prev + 1, prev - width, prev + width];
+                
+                // Chặn biên
+                if (prev % width === 0 && i === prev - 1) { squares[i].classList.add('selected'); selectedSquareId = i; return; }
+                if (prev % width === width - 1 && i === prev + 1) { squares[i].classList.add('selected'); selectedSquareId = i; return; }
+
+                if (validMoves.includes(i)) {
+                    attemptSwap(prev, i);
+                } else {
+                    // Bấm xa quá -> Chọn cái mới
+                    selectedSquareId = i;
+                    squares[i].classList.add('selected');
+                }
+            }
+        }
+
+        // 2. TOUCH LOGIC (Vuốt)
+        function handleTouchStart(e) {
+            if(isProcessing || isPaused) return;
+            // e.preventDefault(); // Không chặn ở đây để click vẫn hoạt động
+            touchStartX = e.changedTouches[0].screenX;
+            touchStartY = e.changedTouches[0].screenY;
+            touchStartId = parseInt(this.id);
+        }
+
+        function handleTouchEnd(e) {
+            if(isProcessing || isPaused || touchStartId === null) return;
+            
+            let endX = e.changedTouches[0].screenX;
+            let endY = e.changedTouches[0].screenY;
+            
+            let diffX = endX - touchStartX;
+            let diffY = endY - touchStartY;
+            
+            // Nếu vuốt ngắn quá thì coi như là Click, không làm gì ở đây
+            if (Math.abs(diffX) < 30 && Math.abs(diffY) < 30) {
+                return;
+            }
+
+            // Tính hướng
+            let targetId = touchStartId;
+            if (Math.abs(diffX) > Math.abs(diffY)) {
+                // Ngang
+                if (diffX > 0) targetId += 1;
+                else targetId -= 1;
+            } else {
+                // Dọc
+                if (diffY > 0) targetId += width;
+                else targetId -= width;
+            }
+
+            // Kiểm tra bounds và swap
+            if (targetId >= 0 && targetId < 64) {
+                // Logic biên
+                if (touchStartId % width === 0 && targetId === touchStartId - 1) return;
+                if (touchStartId % width === width - 1 && targetId === touchStartId + 1) return;
+                
+                // Nếu đang có chọn click thì bỏ chọn visual đi cho đỡ rối
+                if(selectedSquareId !== null) {
+                    squares[selectedSquareId].classList.remove('selected');
+                    selectedSquareId = null;
+                }
+
+                attemptSwap(touchStartId, targetId);
+            }
+            touchStartId = null;
+        }
+
+
+        async function attemptSwap(id1, id2) {
+            isProcessing = true;
+            
+            // 1. Swap Visual
+            let color1 = squares[id1].innerText;
+            let color2 = squares[id2].innerText;
+            squares[id1].innerText = color2;
+            squares[id2].innerText = color1;
+
+            await new Promise(r => setTimeout(r, 200));
+
+            // 2. Check Match
+            let hasMatch = checkMatches();
+
+            if(hasMatch) {
+                // --- ĐÚNG LUẬT: NỔ ---
+                session.moves--;
+                updateGUI();
+                await processMatches(); // Nổ và Rơi
+                // KHÔNG LOOP (Chỉ đổi 1 lần)
+                isProcessing = false;
+                checkEndGame();
+            } else {
+                // --- SAI LUẬT: TRẢ VỀ ---
+                squares[id1].innerText = color1;
+                squares[id2].innerText = color2;
+                squares[id1].classList.add('shake');
+                squares[id2].classList.add('shake');
+                setTimeout(() => {
+                    squares[id1].classList.remove('shake');
+                    squares[id2].classList.remove('shake');
+                    isProcessing = false;
+                }, 300);
+            }
+        }
+
+        // --- LOGIC: MATCH & CLEAR ---
+
+        async function processMatches() {
+            let matches = getAllMatches();
+            
+            // Nổ
+            playSound();
+            let points = matches.length * 10;
+            if(matches.length > 3) points += 20;
+
+            matches.forEach(idx => {
+                createFloatText(idx, "+10");
+                squares[idx].classList.add('pop-anim');
+            });
+            
+            session.score += points;
+            player.coins += Math.floor(points/20);
+            updateGUI();
+
+            await new Promise(r => setTimeout(r, 300));
+
+            // Xóa
+            matches.forEach(idx => {
+                squares[idx].innerText = '';
+                squares[idx].classList.remove('pop-anim');
+            });
+
+            // Rơi (Gravity)
+            await applyGravity();
+        }
+
+        function checkMatches() { return getAllMatches().length > 0; }
+
+        function getAllMatches() {
+            let set = new Set();
+            // Row
+            for(let i=0; i<64; i++) {
+                if(i % width < 6) {
+                    let v = squares[i].innerText;
+                    if(v && squares[i+1].innerText===v && squares[i+2].innerText===v) {
+                        set.add(i); set.add(i+1); set.add(i+2);
+                    }
+                }
+            }
+            // Col
+            for(let i=0; i<48; i++) {
+                let v = squares[i].innerText;
+                if(v && squares[i+width].innerText===v && squares[i+width*2].innerText===v) {
+                    set.add(i); set.add(i+width); set.add(i+width*2);
+                }
+            }
+            return Array.from(set);
+        }
+
+        async function applyGravity() {
+            for(let col=0; col<width; col++) {
+                let empty = 0;
+                for(let row=width-1; row>=0; row--) {
+                    let idx = row*width + col;
+                    if(squares[idx].innerText === '') {
+                        empty++;
+                    } else if(empty > 0) {
+                        let target = (row+empty)*width + col;
+                        squares[target].innerText = squares[idx].innerText;
+                        squares[target].classList.add('drop-anim');
+                        squares[idx].innerText = '';
+                        setTimeout(() => squares[target].classList.remove('drop-anim'), 350);
+                    }
+                }
+                for(let r=0; r<empty; r++) {
+                    let idx = r*width + col;
+                    squares[idx].innerText = currentLevelFruits[Math.floor(Math.random()*currentLevelFruits.length)];
+                    squares[idx].classList.add('drop-anim');
+                    setTimeout(() => squares[idx].classList.remove('drop-anim'), 350);
+                }
+            }
+            await new Promise(r => setTimeout(r, 400));
+        }
+
+        function checkInitialMatch(i, color, arr) {
+            if (i % width >= 2 && arr[i-1].innerText === color && arr[i-2].innerText === color) return true;
+            if (i >= width * 2 && arr[i-width].innerText === color && arr[i-width*2].innerText === color) return true;
+            return false;
+        }
+
+        // --- HELPERS ---
+        function checkEndGame() {
+            saveData();
+            if(session.score >= session.target) {
+                clearInterval(timerInterval);
+                createConfetti();
+                setTimeout(() => document.getElementById('win-screen').style.display='flex', 500);
+            } else if(session.moves <= 0) {
+                gameOver("Hết lượt đi!");
+            }
+        }
+        function gameOver(msg) {
+            clearInterval(timerInterval);
+            document.getElementById('fail-msg').innerText = msg;
+            document.getElementById('lose-screen').style.display='flex';
+        }
+        function nextLevel() {
+            session.level++; player.coins+=50; saveData();
+            localStorage.setItem('candyCurrentLevel', session.level);
+            skipMusic(); initLevel();
+        }
+        function restartLevel() { skipMusic(); initLevel(); }
+        function saveData() { localStorage.setItem('candyUser', JSON.stringify(player)); updateGUI(); }
+        function updateGUI() {
+            document.getElementById('score').innerText = session.score;
+            document.getElementById('moves').innerText = session.moves;
+            document.getElementById('coins').innerText = player.coins;
+            document.getElementById('hammers').innerText = player.hammers;
+            document.getElementById('lvl-txt').innerText = session.level;
+            document.getElementById('target-txt').innerText = session.target;
+            let pct = (session.score/session.target)*100; if(pct>100)pct=100;
+            document.getElementById('progress').style.width = pct + '%';
+        }
+        
+        // --- FX & TOOLS ---
+        function createFloatText(idx, txt) {
+            const rect = squares[idx].getBoundingClientRect();
+            const el = document.createElement('div');
+            el.className = 'floater'; el.innerText = txt;
+            el.style.left = (rect.left + rect.width/2 - 10) + 'px';
+            el.style.top = rect.top + 'px';
+            document.body.appendChild(el);
+            setTimeout(()=>el.remove(), 800);
+        }
+        function createConfetti() {
+            for(let i=0; i<40; i++) {
+                const c = document.createElement('div');
+                c.className='confetti';
+                c.style.left = Math.random()*100+'vw';
+                c.style.backgroundColor=['#f00','#0f0','#00f','#ff0'][Math.floor(Math.random()*4)];
+                c.style.animationDuration = (Math.random()*2+1)+'s';
+                document.body.appendChild(c);
+                setTimeout(()=>c.remove(), 3000);
+            }
+        }
+        function toggleHammer() {
+            if(player.hammers>0) {
+                hammerMode=!hammerMode;
+                document.getElementById('btn-hammer').classList.toggle('active', hammerMode);
+            } else alert("Hết búa!");
+        }
+        async function useHammer(i) {
+            if(squares[i].innerText !== '') {
+                squares[i].classList.add('pop-anim');
+                createFloatText(i, "💥");
+                await new Promise(r=>setTimeout(r,300));
+                squares[i].innerText = '';
+                squares[i].classList.remove('pop-anim');
+                player.hammers--;
+                hammerMode=false;
+                document.getElementById('btn-hammer').classList.remove('active');
+                saveData();
+                await applyGravity();
+            }
+        }
+        function buyHammer() {
+            if(player.coins>=100) { player.coins-=100; player.hammers++; saveData(); } else alert("Cần 100 xu");
+        }
+    </script>
+</body>
+</html>
